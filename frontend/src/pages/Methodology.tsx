@@ -59,10 +59,9 @@ export default function Methodology() {
 
       <h3>Validation gate</h3>
       <p>
-        CI requires the composite to reproduce the 2026 source workbook's 2024
-        reading (within 1pp on overvaluation, 2pp on percentile rank) and
-        match three historical inflection points (1980 trough, 2006 peak,
-        2012 trough) within 2pp each.
+        CI requires the composite to reproduce four reference readings: early
+        2024, the 2006 peak, the 2012 trough and the 1983 affordability trough,
+        each within 2pp on overvaluation and 2&ndash;3pp on percentile rank.
       </p>
     </div>
   );
