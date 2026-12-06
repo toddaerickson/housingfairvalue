@@ -30,12 +30,25 @@ export default function Methodology() {
         introduce small distortions in pre-1984 readings.
       </p>
 
+      <h3>Recent income is an estimate</h3>
+      <p>
+        Median household income is published once a year, about nine months
+        after the year ends. For the months since the last published year, we
+        grow the last published value by nominal disposable income per person
+        (real disposable personal income per capita, A229RX0, times CPI). Each
+        estimate is replaced by the published figure when FRED releases it, so
+        recent readings can be revised. Tested on 2015–2025, the estimate came
+        within 4% of the published figure in 8 of 11 years. It ran 6.6% low
+        in 2019 and overstated 2020 and 2021, when stimulus payments lifted
+        disposable income.
+      </p>
+
       <h3>Resampling</h3>
       <p>
         Monthly is the canonical grid. Quarterly (median price) and annual
-        (income) series are forward-filled within their reporting period; we
-        do not linearly interpolate within periods because that creates false
-        intra-period precision.
+        (income) series fill every month of their reporting period, including
+        the latest one; we do not linearly interpolate within periods because
+        that creates false intra-period precision.
       </p>
 
       <h3>Data sources</h3>

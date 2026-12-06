@@ -13,7 +13,7 @@ National scope only. No ZIP, no per-MSA breakouts.
 backend/        FastAPI + ingestion + calc engine + tests
 db/migrations/  Postgres + TimescaleDB schema (auto-applied on first compose up)
 frontend/       React + Vite + Recharts dashboard
-infra/          Docker / Render / Vercel config
+infra/          Docker, Fly and deploy notes
 pyproject.toml  Python project (importable as `backend.*`)
 docker-compose.yml
 ```
@@ -89,7 +89,7 @@ cd housingfairvalue
 | **Interactive API docs** | <http://localhost:8000/docs>      | FastAPI's Swagger UI — try every endpoint live.   |
 | Alt API docs (Redoc)  | <http://localhost:8000/redoc>        |                                                    |
 | Liveness probe        | <http://localhost:8000/health>       | Cheap; doesn't touch the DB.                       |
-| Readiness probe       | <http://localhost:8000/ready>        | Pings the DB. Use this for k8s/Render health checks. |
+| Readiness probe       | <http://localhost:8000/ready>        | Pings the DB. Use this for the Fly health check. |
 | Postgres (host)       | `127.0.0.1:5432`                     | Bound to loopback only. Creds from `.env`.         |
 
 The frontend talks to the API via Vite's dev proxy: requests to `/api/*`
@@ -117,8 +117,8 @@ get forwarded to `http://localhost:8000/*`.
 | Lint Python                       | `ruff check backend`                                       |
 | Auto-format Python                | `ruff format backend`                                      |
 | Typecheck + build frontend        | `cd frontend && npm run build`                             |
-| Daily/incremental FRED ingest     | `python -m backend.ingest.fred --since 2025-01-01`         |
-| Full backfill (idempotent)        | `python -m backend.ingest.fred --backfill`                 |
+| FRED ingest (full rebuild, idempotent) | `python -m backend.ingest.fred`                       |
+| FRED ingest without writing       | `python -m backend.ingest.fred --dry-run`                  |
 | Boot everything in Docker         | `docker compose up`                                        |
 | Tear down (preserves volume)      | `docker compose down`                                      |
 | Tear down + delete DB             | `docker compose down -v`                                   |
@@ -157,14 +157,16 @@ provisional). The std-to-pct conversion is the only knob that should move.
 
 ## Deployment notes
 
-- **Render** for the API. Use `/ready` as the health check so traffic isn't
-  routed before the DB is reachable. Set `DATABASE_URL`, `FRED_API_KEY`,
-  `ALLOWED_ORIGINS=https://your-vercel-domain.example.com`.
-- **Vercel** for the frontend. Set the API origin via env or rewrites.
-- **Supabase** for managed Postgres+TimescaleDB.
+- **Fly.io** for the API (`fly.toml`, app `housingfairvalue-api`). `/ready` is
+  the health check, so traffic isn't routed before the DB is reachable. Secrets:
+  `DATABASE_URL`, `FRED_API_KEY`. Deploy with
+  `fly deploy --build-arg GIT_SHA="$(git rev-parse --short HEAD)"`.
+- **Vercel** for the frontend (root directory `frontend/`). It skips the build
+  when nothing under `frontend/` changed (`frontend/vercel.json`).
+- **Supabase** for managed Postgres.
 - The Docker image runs as a non-root `app` user on port 8000.
-- Add a daily cron on Render running `python -m backend.ingest.fred --since YYYY-MM-DD`
-  to keep `monthly_fact` current.
+- `.github/workflows/ingest.yml` rebuilds the data from FRED every Friday.
+- Full runbook: `infra/DEPLOY.md`.
 
 ## What we know is unfinished
 

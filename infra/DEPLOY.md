@@ -5,7 +5,7 @@ Step-by-step guide to deploy the Housing Fair Value dashboard from scratch.
 ## Architecture
 
 ```
-[FRED API] → [Daily Cron (GH Actions)] → [Supabase Postgres] → [Fly.io FastAPI] → [Vercel React SPA]
+[FRED API] → [Weekly ingest (GH Actions)] → [Supabase Postgres] → [Fly.io FastAPI] → [Vercel React SPA]
 ```
 
 ## Prerequisites
@@ -77,15 +77,16 @@ Verify: the pipeline should report 500+ monthly_fact rows and composite_history 
    - `VITE_API_BASE` = `https://<your-fly-app>.fly.dev` (no trailing slash)
 4. Vercel auto-deploys from `main`
 
-## 5. Configure Daily Cron
+## 5. Configure the Ingest Workflow
 
 1. In the GitHub repo, go to Settings > Secrets and variables > Actions
 2. Add repository secrets:
    - `DATABASE_URL` = Supabase **direct** connection string (port 5432)
    - `FRED_API_KEY` = your FRED key
-   - `HEALTHCHECK_PING_URL` = (optional) Healthchecks.io ping URL
-3. The `.github/workflows/daily-ingest.yml` runs at 2 PM UTC daily
-4. Verify: trigger the workflow manually via Actions > Daily FRED Ingest > Run workflow
+3. `.github/workflows/ingest.yml` runs Fridays at 14:00 UTC and rebuilds the
+   full history from FRED each time. Each run also re-enables its own schedule,
+   because GitHub disables scheduled workflows after 60 days without repo activity.
+4. Verify: Actions > FRED Ingest > Run workflow, then check `/history/kpi`
 
 ## 6. Set Up Monitoring
 
@@ -96,9 +97,10 @@ Verify: the pipeline should report 500+ monthly_fact rows and composite_history 
 - Alert contact: terickson@marathoncre.com
 
 ### Healthchecks.io (free, optional)
-- Create a check with 36-hour grace period
-- Add the ping URL as `HEALTHCHECK_PING_URL` GitHub secret
-- Alerts if the daily cron stops running
+- Create a check with an 8-day period and 1-day grace
+- Add the ping URL as a `HEALTHCHECK_PING_URL` GitHub secret, and add it to the
+  `env:` of the ingest step in `ingest.yml`
+- Alerts if the weekly ingest stops running
 
 ## 7. Custom Domain (Optional)
 

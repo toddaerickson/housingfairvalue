@@ -163,3 +163,52 @@ def test_stitch_income_anchors_on_first_non_nan() -> None:
     expected_pre = real_dpi.loc[idx < splice] * (median_income.loc[splice] / real_dpi.loc[splice])
     diff = (spliced.reindex(expected_pre.index) - expected_pre).abs().max()
     assert diff < 1e-6
+
+
+def test_to_monthly_fills_quarterly_and_annual_to_period_end() -> None:
+    from backend.ingest.fred import to_monthly
+    q = pd.Series([100.0, 110.0], index=pd.to_datetime(["2025-01-01", "2025-04-01"]))
+    qm = to_monthly(q, "Q")
+    assert qm.index.max() == pd.Timestamp("2025-06-30")
+    assert list(qm.values) == [100.0, 100.0, 100.0, 110.0, 110.0, 110.0]
+
+    a = pd.Series([50_000.0, 52_000.0], index=pd.to_datetime(["2023-01-01", "2024-01-01"]))
+    am = to_monthly(a, "A")
+    assert am.index.max() == pd.Timestamp("2024-12-31")
+    assert (am.loc["2024"] == 52_000.0).all() and len(am.loc["2024"]) == 12
+    assert (am.loc["2023"] == 50_000.0).all()
+
+
+def test_nowcast_income_grows_by_nominal_dpi_after_last_published_month() -> None:
+    from backend.ingest.fred import nowcast_income
+    idx = pd.date_range("2024-01-31", "2025-06-30", freq="ME")
+    income = pd.Series(np.nan, index=idx)
+    income.loc["2024"] = 80_000.0
+    real_dpi = pd.Series(50_000.0, index=idx)
+    real_dpi.loc["2025-06-30"] = 51_000.0          # +2% real
+    cpi = pd.Series(300.0, index=idx)
+    cpi.loc["2025-06-30"] = 306.0                  # +2% prices
+
+    out = nowcast_income(income, real_dpi, cpi)
+    assert (out.loc["2024"] == 80_000.0).all()     # published values untouched
+    assert abs(out.loc["2025-01-31"] - 80_000.0) < 1e-6
+    assert abs(out.loc["2025-06-30"] - 80_000.0 * 1.02 * 1.02) < 1e-6
+
+
+def test_nowcast_income_uses_latest_base_when_anchor_month_lacks_cpi() -> None:
+    from backend.ingest.fred import nowcast_income
+    idx = pd.date_range("2024-10-31", "2025-02-28", freq="ME")
+    income = pd.Series([80_000.0, 80_000.0, 80_000.0, np.nan, np.nan], index=idx)
+    real_dpi = pd.Series([100.0, 100.0, 100.0, 100.0, 110.0], index=idx)
+    cpi = pd.Series([1.0, 1.0, np.nan, 1.0, 1.0], index=idx)   # anchor month (Dec) has no CPI
+
+    out = nowcast_income(income, real_dpi, cpi)
+    assert abs(out.loc["2025-02-28"] - 88_000.0) < 1e-6
+
+
+def test_nowcast_income_is_a_no_op_without_later_data() -> None:
+    from backend.ingest.fred import nowcast_income
+    idx = pd.date_range("2024-01-31", "2024-12-31", freq="ME")
+    income = pd.Series(80_000.0, index=idx)
+    out = nowcast_income(income, pd.Series(1.0, index=idx), pd.Series(1.0, index=idx))
+    pd.testing.assert_series_equal(out, income)

@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import UTC
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
-from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
+from starlette.middleware.gzip import GZipMiddleware
 
 from .db import engine
 from .limiter import limiter
@@ -87,6 +88,10 @@ def ready():
     return {"status": "ready"}
 
 
+# The ingest runs weekly; allow one missed run plus a day before reporting stale.
+STALE_AFTER_HOURS = 8 * 24
+
+
 @app.get("/health/data")
 def health_data():
     """Data freshness check — queries ingest_run and monthly_fact for staleness."""
@@ -108,18 +113,18 @@ def health_data():
                 media_type="application/json",
             )
 
-        from datetime import datetime, timezone
+        from datetime import datetime
         finished = row[0]
-        hours_since = (datetime.now(timezone.utc) - finished).total_seconds() / 3600.0
+        hours_since = (datetime.now(UTC) - finished).total_seconds() / 3600.0
         latest_date = str(latest[0]) if latest and latest[0] else None
 
         result = {
-            "status": "stale" if hours_since > 48 else "ok",
+            "status": "stale" if hours_since > STALE_AFTER_HOURS else "ok",
             "last_run": finished.isoformat(),
             "hours_since_run": round(hours_since, 1),
             "latest_data": latest_date,
         }
-        if hours_since > 48:
+        if hours_since > STALE_AFTER_HOURS:
             return Response(
                 content=__import__("json").dumps(result),
                 status_code=503,

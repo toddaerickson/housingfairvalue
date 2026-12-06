@@ -1,25 +1,27 @@
 version: 2
+# Monthly and grouped: one PR per ecosystem per month instead of one per package.
+# Security updates still arrive as soon as an advisory is published.
 updates:
   - package-ecosystem: pip
     directory: "/"
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
+      interval: monthly
     labels: ["dependencies"]
+    groups:
+      pip-minor-patch:
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: npm
     directory: "/frontend"
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
+      interval: monthly
     labels: ["dependencies"]
-    # Major bumps to the React / Vite / plugin-react cluster have peer-dep
-    # interlock (vite N needs plugin-react ~N, plugin-react N needs react ~N)
-    # and tend to land as 3-4 simultaneous Dependabot PRs that all fail CI
-    # individually. Skip majors here; handle them as one coordinated upgrade
-    # when the ecosystem stabilizes.
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+    # Majors are done by hand as one coordinated upgrade. React / Vite /
+    # plugin-react have peer-dependency interlock; TypeScript 7 and Recharts 3
+    # change APIs the frontend uses.
     ignore:
       - dependency-name: "react"
         update-types: ["version-update:semver-major"]
@@ -33,9 +35,16 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitejs/plugin-react"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "recharts"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: monthly
     labels: ["dependencies"]
+    groups:
+      actions:
+        patterns: ["*"]
