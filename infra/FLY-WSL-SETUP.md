@@ -3,7 +3,7 @@
 Quick-start for creating the `housingfairvalue-api` Fly app from a WSL
 shell. Skip to step 3 if you already have `flyctl` installed.
 
-For the full deployment runbook (Supabase, Vercel, daily cron), see
+For the full deployment runbook (Supabase, Vercel, weekly ingest), see
 `infra/DEPLOY.md`. This file is the **subset that runs from your WSL
 terminal**.
 
@@ -171,7 +171,7 @@ If `/ready` returns `503 {"detail":"database unavailable"}`:
 If `/history/kpi` returns 503 `"no monthly_fact data — run backfill"`:
 
 - The ingest cron hasn't populated `monthly_fact` yet. Trigger it
-  manually: <https://github.com/toddaerickson/housingfairvalue/actions/workflows/daily-ingest.yml>
+  manually: <https://github.com/toddaerickson/housingfairvalue/actions/workflows/ingest.yml>
   → Run workflow.
 
 ## 8. Cost / scaling notes

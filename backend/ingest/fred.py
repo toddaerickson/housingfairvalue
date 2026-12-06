@@ -1,12 +1,17 @@
 """FRED ingestion + monthly resampling + pre-1984 income stitch.
 
 Run:
-    python -m backend.ingest.fred --backfill              # full history 1980->today
-    python -m backend.ingest.fred --since 2024-01-01      # incremental
+    python -m backend.ingest.fred             # fetch 1980->today, rebuild everything
+    python -m backend.ingest.fred --dry-run   # fetch and build, write nothing
 
 Reads FRED_API_KEY from env. Writes raw observations to `observation`, a
 joined monthly grid to `monthly_fact`, and materialized composite scores
 to `composite_history` — all within a single DB transaction.
+
+Every run fetches the full history. The monthly grid needs it: an annual or
+quarterly value covers months long after its observation date, and the
+pre-1984 stitch and the income nowcast both anchor on points outside any short
+lookback window. Nine series from 1980 is a few seconds of FRED calls.
 """
 
 from __future__ import annotations
@@ -59,7 +64,7 @@ class Config:
     database_url: str
 
     @classmethod
-    def from_env(cls) -> "Config":
+    def from_env(cls) -> Config:
         key = os.environ.get("FRED_API_KEY")
         if not key:
             raise SystemExit("FRED_API_KEY not set")
@@ -94,19 +99,27 @@ def fetch_series(fred: Fred, series_id: str, start: date) -> pd.Series:
     return validate_series(series_id, s)
 
 
+_PERIOD = {"Q": "Q", "A": "Y"}
+
+
 def to_monthly(s: pd.Series, freq: str) -> pd.Series:
     """Resample a series to a monthly grid.
 
     - D/W/M: month-end last value (mortgage rate weekly, treasury daily, OER monthly).
-    - Q/A: forward-fill *and* back-fill within the reporting period so the first
-      observation propagates into earlier months of the same period rather than
-      being dropped (FRED quarterly/annual stamps are typically at period start;
-      `resample("ME")` would otherwise leave the period's leading months NaN).
+    - Q/A: each value fills every month of its reporting period. FRED stamps
+      quarterly and annual observations at the period start, so the grid is
+      extended to the end of the *last* observation's period; without that the
+      newest value would cover only its first month (2024 income: January only).
     """
     if freq in ("D", "W", "M"):
         return s.resample("ME").last()
     if freq in ("Q", "A"):
-        return s.resample("ME").ffill().bfill()
+        if s.empty:
+            return s.resample("ME").last()
+        m = s.resample("ME").ffill()
+        period_end = pd.Period(s.index.max(), freq=_PERIOD[freq]).end_time.normalize()
+        grid = pd.date_range(m.index.min(), period_end, freq="ME")
+        return m.reindex(grid).ffill()
     raise ValueError(f"unknown freq: {freq}")
 
 
@@ -131,10 +144,39 @@ def stitch_income(median_income_m: pd.Series, real_dpi_m: pd.Series) -> pd.Serie
     return pd.concat([pre, median_income_m.dropna()]).sort_index()
 
 
+def nowcast_income(
+    median_income_m: pd.Series, real_dpi_m: pd.Series, cpi_m: pd.Series
+) -> pd.Series:
+    """Carry median household income past its last published month.
+
+    MEHOINUSA646N is annual and published about nine months after the year
+    ends, so without this the composite stops 12-20 months behind. Each later
+    month is the last published value grown by nominal disposable income per
+    person, taken as real DPI per capita (A229RX0) times CPI (CPIAUCSL), from
+    the anchor month. Real DPI alone would miss inflation, which the nominal
+    income series includes. The estimate is replaced by the published figure
+    when FRED releases it, since every ingest rebuilds the grid.
+    """
+    published = median_income_m.dropna()
+    if published.empty:
+        return median_income_m
+    anchor = published.index.max()
+    nominal_dpi = (real_dpi_m * cpi_m.reindex(real_dpi_m.index)).dropna()
+    # The anchor month itself can lack CPI (October 2025 was never published),
+    # so measure growth from the latest month at or before it that has both.
+    base = nominal_dpi.loc[nominal_dpi.index <= anchor]
+    after = nominal_dpi.loc[nominal_dpi.index > anchor]
+    if base.empty or after.empty:
+        return median_income_m
+    estimate = published.loc[anchor] * after / base.iloc[-1]
+    return pd.concat([median_income_m.loc[:anchor], estimate]).sort_index()
+
+
 def build_monthly_fact(raw: dict[str, pd.Series]) -> pd.DataFrame:
     monthly = {sid: to_monthly(s, SERIES[sid]) for sid, s in raw.items()}
 
     income_spliced = stitch_income(monthly["MEHOINUSA646N"], monthly["A229RX0"])
+    income_spliced = nowcast_income(income_spliced, monthly["A229RX0"], monthly["CPIAUCSL"])
 
     df = pd.DataFrame({
         "median_price":         monthly["MSPUS"],
@@ -264,14 +306,14 @@ def materialize_composite(conn: Connection) -> int:
     return len(rows)
 
 
-def run(start: date, write: bool = True) -> tuple[pd.DataFrame, int, int, int]:
-    """Fetch FRED data and optionally write to DB.
+def run(write: bool = True) -> tuple[pd.DataFrame, int, int, int]:
+    """Fetch the full FRED history and optionally write to DB.
 
     Returns (monthly_df, rows_obs, rows_fact, rows_composite).
     """
     cfg = Config.from_env()
     fred = Fred(api_key=cfg.fred_api_key)
-    raw = {sid: fetch_series(fred, sid, start) for sid in SERIES}
+    raw = {sid: fetch_series(fred, sid, START_DATE) for sid in SERIES}
     monthly = build_monthly_fact(raw)
 
     rows_obs = rows_fact = rows_composite = 0
@@ -291,15 +333,13 @@ def run(start: date, write: bool = True) -> tuple[pd.DataFrame, int, int, int]:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    g = p.add_mutually_exclusive_group(required=True)
-    g.add_argument("--backfill", action="store_true", help="pull history from 1980-01-01")
-    g.add_argument("--since", type=lambda s: date.fromisoformat(s), help="pull from YYYY-MM-DD")
+    p.add_argument("--backfill", action="store_true",
+                   help="accepted for old scripts; every run fetches the full history")
     p.add_argument("--dry-run", action="store_true", help="don't write to DB")
     args = p.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    start = START_DATE if args.backfill else args.since
-    run(start, write=not args.dry_run)
+    run(write=not args.dry_run)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,10 @@
 """Daily ingest pipeline orchestration.
 
 Run:
-    python -m backend.ingest.pipeline          # default: 35-day lookback
-    python -m backend.ingest.pipeline --backfill  # full history
+    python -m backend.ingest.pipeline   # fetch the full history and rebuild
+
+`--backfill` is still accepted and changes nothing; see `fred.py` for why every
+run rebuilds from 1980.
 
 Wraps fred.run() with ingest_run tracking and optional Healthchecks.io ping.
 """
@@ -11,15 +13,13 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date
 
 import structlog
 
 from .fred import START_DATE, run
 
 log = structlog.get_logger()
-
-LOOKBACK_DAYS = 35  # Covers FRED revision window + quarterly lag
 
 REQUIRED_ENV = ("FRED_API_KEY", "DATABASE_URL")
 
@@ -53,6 +53,7 @@ def _record_ingest_run(
     """Write to ingest_run table if it exists."""
     try:
         from sqlalchemy import create_engine, text
+
         from ..db_url import normalize_db_url
         url = os.environ.get("DATABASE_URL")
         if not url:
@@ -77,8 +78,8 @@ def main() -> None:
     import argparse
 
     p = argparse.ArgumentParser(description="Daily ingest pipeline")
-    p.add_argument("--backfill", action="store_true", help="full history from 1980")
-    args = p.parse_args()
+    p.add_argument("--backfill", action="store_true", help="no effect; every run is full")
+    p.parse_args()  # --backfill is accepted and ignored
 
     structlog.configure(
         processors=[
@@ -94,15 +95,11 @@ def main() -> None:
         _ping_healthcheck(success=False)
         sys.exit(2)
 
-    if args.backfill:
-        since = START_DATE
-    else:
-        since = date.today() - timedelta(days=LOOKBACK_DAYS)
-
-    log.info("pipeline.start", since=str(since), backfill=args.backfill)
+    since = START_DATE
+    log.info("pipeline.start", since=str(since))
 
     try:
-        monthly, rows_obs, rows_fact, rows_composite = run(since, write=True)
+        monthly, rows_obs, rows_fact, rows_composite = run(write=True)
 
         status = "no_data" if (rows_obs == 0 and rows_fact == 0) else "ok"
         log.info(

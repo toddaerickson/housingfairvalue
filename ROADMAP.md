@@ -58,12 +58,10 @@ calibration in `backend/calc/composite.py` is provisional (19.0).
 ### 2. Deploy the dashboard publicly
 
 - [ ] Provision Supabase Postgres (TimescaleDB extension enabled).
-- [ ] Deploy API to Render. Point `/ready` at the Render health check.
-      Set `DATABASE_URL`, `FRED_API_KEY`, `ALLOWED_ORIGINS=https://<vercel-domain>`.
+- [x] Deploy API to Fly.io (moved from Render 2026-04-25). `/ready` is the health check.
 - [ ] Deploy frontend to Vercel. Set the API base URL via env so the
       Vite dev proxy is replaced in production builds.
-- [ ] Add a daily Render cron job: `python -m backend.ingest.fred --since YYYY-MM-DD`.
-      Use a 24-hour lookback to absorb FRED revisions.
+- [x] Scheduled ingest: GitHub Actions `ingest.yml`, weekly, full rebuild each run.
 
 ---
 
@@ -184,7 +182,7 @@ API endpoints exist; UI wiring pending.
 
 ### 17. Logging + observability
 
-- [ ] Wire `structlog` (or stdlib JSON logging) so Render captures
+- [ ] Wire `structlog` (or stdlib JSON logging) so Fly captures
       structured logs.
 - [ ] Add Sentry or equivalent on both API and frontend.
 - [ ] Emit a metric on each ingest run: row count, max obs_date, splice

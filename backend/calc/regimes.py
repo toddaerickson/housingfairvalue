@@ -6,9 +6,14 @@ FRED backfill (1980-present) with pct_per_sigma=28.0.
 
 The composite history starts at 1983-01 because that is the earliest month
 where all four required inputs (price, income, mortgage rate, OER) are
-non-null simultaneously. The "2024 current" regime uses 2024-01-31 because
-median household income (MEHOINUSA646N, annual) is published with a ~1 year
-lag, limiting how far forward the composite extends.
+non-null simultaneously. The "2024 current" regime is 2024-01-31, which was the
+last month the composite reached when it was calibrated. Since 2026-12-06
+annual income fills its whole year and is estimated past the last published
+year, so the composite runs to the latest quarterly price; the regime keeps its
+name and date as a fixed checkpoint.
+
+Percentile ranks drift as months are added (each later month above a regime's
+reading lowers its rank), so rank tolerances are looser than they look.
 """
 
 from __future__ import annotations
@@ -49,7 +54,9 @@ REGIMES: tuple[Regime, ...] = (
         overvaluation_pct=-8.0,
         percentile_rank=45.3,
         pct_tol=2.0,
-        rank_tol=2.0,
+        # Widened from 2.0 on 2026-12-06: each later month above this reading
+        # lowers its rank, and the extended history put it at 42.7.
+        rank_tol=3.0,
     ),
     Regime(
         name="1983 affordability trough",

@@ -1,0 +1,44 @@
+name: FRED Ingest
+
+# Weekly is enough: the model's inputs are monthly or slower, and the weekly
+# mortgage rate is published on Thursdays. Every run rebuilds the full history
+# (see backend/ingest/fred.py), so a missed week loses nothing.
+on:
+  schedule:
+    - cron: '0 14 * * 5'   # Fridays 14:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write   # for the keep-alive step below
+
+concurrency:
+  group: fred-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install --no-cache-dir -r requirements.lock && pip install --no-cache-dir --no-deps .
+      - name: Run ingest pipeline
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          # Optional: set a HEALTHCHECK_PING_URL secret and add it here to ping
+          # Healthchecks.io. The API's /health/data reports 503 after 8 days either way.
+        run: python -m backend.ingest.pipeline
+      # GitHub disables scheduled workflows after 60 days without repository
+      # activity, which stopped this ingest on 2026-10-01. Re-enabling the
+      # workflow through the API on each run resets that timer.
+      - name: Keep the schedule alive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ingest.yml/enable"
