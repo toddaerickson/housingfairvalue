@@ -43,6 +43,9 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Payment and scenario tests
+        working-directory: frontend
+        run: npm test
       - name: Typecheck + build
         working-directory: frontend
         run: npm run build

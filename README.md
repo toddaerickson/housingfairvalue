@@ -1,9 +1,10 @@
 # National Housing Fair Value Calculator
 
-Interactive dashboard for a US national housing overvaluation signal that
-blends three lenses — payment-affordability, price-to-income, price-to-rent —
-into a single composite z-score with ~45 years of monthly history (1980 →
-present).
+Interactive US housing dashboard forecasting the national median sale price
+of new houses sold (U.S. Census Bureau and HUD via FRED, `MSPUS`).
+It combines payment affordability, price to income, and price to rent.
+The backfill starts in 1980. Complete monthly composite history begins in
+January 1983, with quarterly new-home prices applied across each quarter.
 
 National scope only. No ZIP, no per-MSA breakouts.
 
@@ -64,11 +65,8 @@ cd housingfairvalue
    pytest
    ```
 
-   16 calc-engine + 9 API smoke tests run against synthetic data. The 4
-   parametrized validation-gate tests run against the real backfill and
-   pin the composite to four reference regimes (1980 trough, 2006 peak,
-   2012 trough, 2024 current). They skip cleanly until `monthly_fact`
-   is populated.
+   The suite covers the new-home forecast path and the
+   new-home workbook benchmarks.
 
 5. Start the API and the frontend:
 
@@ -97,8 +95,7 @@ get forwarded to `http://localhost:8000/*`.
 
 ### Frontend tabs
 
-- **History** — KPI strip, composite-overvaluation chart 1980 → present
-  with regime markers and a brush selector for zoom.
+- **History** — KPI strip, new-home valuation chart over the available price history, with a brush selector for zoom.
 - **Sensitivity** — heatmap of implied fair-value price across mortgage
   rate × qualifying DTI. Tornado / Monte Carlo / breakpoint cards arrive
   in the next phase (API endpoints already exist).
@@ -123,21 +120,11 @@ get forwarded to `http://localhost:8000/*`.
 | Tear down (preserves volume)      | `docker compose down`                                      |
 | Tear down + delete DB             | `docker compose down -v`                                   |
 
-## Validation gate (non-negotiable)
+## Validation
 
-`pytest backend/tests/test_validation_gate.py` enforces:
-
-- 2024 composite within **1 pp** of +38% overvaluation, within **2 pp** of
-  the 97th percentile rank.
-- 1980 trough, 2006 peak, 2012 trough each match within **2 pp**.
-
-Reference values live in `backend/calc/regimes.py`. The gate skips when no
-backfilled data is present, so unit tests can run on a fresh checkout.
-After backfill, the gate runs end-to-end on every commit.
-
-If the gate fails after a real backfill, check the calibration of
-`DEFAULT_PCT_PER_SIGMA` in `backend/calc/composite.py` (currently 19.0,
-provisional). The std-to-pct conversion is the only knob that should move.
+The four workbook reference regimes validate the new-home composite against
+the checked-in fixture. API tests also verify quarterly new-home price
+resampling and the scenario forecast starting price.
 
 ## Backend internals (one-paragraph tour)
 

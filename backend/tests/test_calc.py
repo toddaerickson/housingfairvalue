@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from backend.calc.affordability import dti, monthly_payment, piti
 from backend.calc.composite import Weights, compute_composite
@@ -212,3 +213,17 @@ def test_nowcast_income_is_a_no_op_without_later_data() -> None:
     income = pd.Series(80_000.0, index=idx)
     out = nowcast_income(income, pd.Series(1.0, index=idx), pd.Series(1.0, index=idx))
     pd.testing.assert_series_equal(out, income)
+
+
+def test_nominal_income_splice_uses_inflation_and_preserves_anchor() -> None:
+    from backend.ingest.fred import stitch_nominal_income
+
+    before, anchor = pd.to_datetime(["1983-12-31", "1984-01-31"])
+    income = pd.Series({anchor: 24_000.0})
+    dpi = pd.Series({before: 100.0, anchor: 100.0})
+    cpi = pd.Series({before: 90.0, anchor: 100.0})
+    result = stitch_nominal_income(income, dpi, cpi)
+    assert result.loc[before] == pytest.approx(21_600.0)
+    assert result.loc[anchor] == 24_000.0
+    with pytest.raises(ValueError, match="requires real DPI and CPI"):
+        stitch_nominal_income(income, dpi, cpi.drop(anchor))

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api } from "../lib/api";
+import { api, type SimulationSettings } from "../lib/api";
 
 type Bin = {
   year: number;
@@ -20,10 +20,44 @@ type Bin = {
   isMedian: boolean;
 };
 
+const controls: [keyof SimulationSettings, string, number, number, number, number][] = [
+  ["price_growth", "Mean price growth (% per year)", 0, -20, 20, 0.1],
+  ["income_growth", "Mean income growth (% per year)", 3, -20, 20, 0.1],
+  ["sigma_price", "Price growth volatility (pp)", 3, 0.1, 15, 0.1],
+  ["long_run_rate", "Long-run mortgage rate (%)", 6, 0, 30, 0.1],
+  ["sigma_rate", "Mortgage rate shock volatility (pp)", 1, 0.1, 5, 0.1],
+  ["rho_price_rate", "Price and rate shock correlation", -0.4, -0.99, 0.99, 0.01],
+  ["horizon_years", "Years simulated", 15, 1, 30, 1],
+  ["seed", "Random seed", 42, 0, 4294967295, 1],
+];
+
 export default function MonteCarloHistogram() {
+  const [settings, setSettings] = useState<SimulationSettings | null>(null);
+  return (
+    <details className="chart-card">
+      <summary>Advanced affordability simulation</summary>
+      <p>Compare outcomes under explicit assumptions. The same settings and data produce the same result.</p>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        setSettings(Object.fromEntries(controls.map(([key]) => [key, Number(form.get(key))])) as SimulationSettings);
+      }}>
+        <div className="payment-fields">{controls.map(([key, label, value, min, max, step]) => (
+          <label key={key}>{label}
+            <input type="number" name={key} defaultValue={value} min={min} max={max} step={step} required />
+          </label>
+        ))}</div>
+        <button type="submit">Run simulation</button>
+      </form>
+      {settings && <SimulationResult settings={settings} />}
+    </details>
+  );
+}
+
+function SimulationResult({ settings }: { settings: SimulationSettings }) {
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["monte-carlo"],
-    queryFn: api.monteCarlo,
+    queryKey: ["monte-carlo", settings],
+    queryFn: () => api.monteCarlo(settings),
     // Rate-limited at 5/min on the backend; avoid auto-refetch.
     staleTime: 60 * 60_000,
     retry: false,
@@ -58,12 +92,16 @@ export default function MonteCarloHistogram() {
 
   return (
     <div className="chart-card">
-      <h2>How long until fair value, across {data.n_paths.toLocaleString()} simulated paths?</h2>
+      <h2>When do homes become affordable across {data.n_paths.toLocaleString()} simulated paths?</h2>
       <p className="muted">
-        Years until composite returns to ±5% under a bivariate-normal model
-        of rate and price shocks (income growth N(3%, 1.5%); rates AR(1) around
-        a 6% long-run mean; price-rate ρ = -0.4). Dark bars: between the 10th
-        and 90th percentile of paths that reached fair value. Orange bar:
+        First year with housing payments at or below 33% of gross income, including year 0.
+        Price growth averages {settings.price_growth}% with {settings.sigma_price} pp volatility.
+        Income growth averages {settings.income_growth}% with 1.5 pp volatility.
+        Rates move toward {settings.long_run_rate}% and stay between 0% and 30%.
+        Rate shock volatility is {settings.sigma_rate} pp and shock correlation is {settings.rho_price_rate}.
+        Annual growth is floored at −99%. Seed {settings.seed}.
+        Dark bars: between the 10th
+        and 90th percentile of paths that reached the payment target. Orange bar:
         median.
       </p>
 
@@ -128,7 +166,7 @@ export default function MonteCarloHistogram() {
       {data.censored_count > 0 && (
         <p className="muted mc-censored">
           {data.censored_count.toLocaleString()} of {data.n_paths.toLocaleString()} paths
-          ({(100 - data.share_reaching_fv * 100).toFixed(0)}%) did not reach fair value
+          ({(100 - data.share_reaching_fv * 100).toFixed(0)}%) did not reach the payment target
           within {data.horizon_years} years and are excluded from the median / quantiles.
         </p>
       )}

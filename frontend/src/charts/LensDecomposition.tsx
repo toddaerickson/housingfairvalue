@@ -99,7 +99,7 @@ export default function LensDecomposition() {
       <h2>Which lens is driving the signal?</h2>
       <p className="muted">
         Each panel shows one lens&apos;s z-score (standard deviations from its
-        1983–present mean). The shaded band is ±1σ — anything outside is
+        mean over the available price history). The shaded band is ±1σ — anything outside is
         historically notable. Comparing the three reveals which pressure
         dominates today&apos;s composite reading.
       </p>

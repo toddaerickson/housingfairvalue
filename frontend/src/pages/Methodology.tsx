@@ -2,23 +2,28 @@ export default function Methodology() {
   return (
     <div className="chart-card" style={{ maxWidth: 760 }}>
       <h2>Methodology</h2>
-      <h3>Composite signal</h3>
-      <p>
-        Equal-weighted z-score blend of three lenses: payment-affordability
-        (PITI / monthly income), price-to-income, price-to-rent. Each lens is
-        z-scored against its 1980→present mean and standard deviation. The
-        composite z is mapped to an overvaluation % via a calibrated
-        std-to-pct factor and to a percentile rank via the empirical CDF over
-        the same window.
-      </p>
-
-      <h3>Equal weighting is an assumption</h3>
-      <p>
-        Default weights are 1/3 each. The advanced toggle allows reweighting
-        with a sum-to-one constraint. Different weightings can shift the
-        headline reading materially and reflect a user's view on which lens
-        best captures fair value.
-      </p>
+      <h3 id="glossary">Glossary</h3>
+      <dl>
+        <dt><strong>Housing affordability (33% payment target)</strong></dt>
+        <dd>
+          Affordable price is the home price at which monthly principal, interest, property tax,
+          and insurance equal 33% of gross monthly household income. The model uses a 30-year
+          fixed mortgage with 20% down, annual property tax of 1.25% of price, and annual insurance
+          of 0.35% of price. Affordable price = (0.33 × annual household income ÷ 12) ÷ monthly
+          payment per dollar of home price. Required price change = (affordable price ÷ observed
+          median new-home price − 1) × 100. A negative result indicates the needed price cut.
+        </dd>
+        <dt><strong>Housing valuation score</strong></dt>
+        <dd>
+          A historical comparison of three equally weighted measures: housing payments relative
+          to income, home prices relative to income, and home prices relative to owners’ equivalent
+          rent. Each measure is standardized against its historical average and variation. The
+          average standardized result is multiplied by 28 and displayed in score points.
+          Zero is the historical benchmark. The score has no direct dollar or price-change conversion.
+        </dd>
+        <dt><strong>Percentile rank</strong></dt>
+        <dd>The position of a valuation score within the historical distribution of scores.</dd>
+      </dl>
 
       <h3>Pre-1984 income stitch</h3>
       <p>
@@ -45,23 +50,24 @@ export default function Methodology() {
 
       <h3>Resampling</h3>
       <p>
-        Monthly is the canonical grid. Quarterly (median price) and annual
-        (income) series fill every month of their reporting period, including
-        the latest one; we do not linearly interpolate within periods because
-        that creates false intra-period precision.
+        Each quarterly new-home sale price is applied to the three months in its reporting quarter. Annual published income fills its
+        reporting year, and subsequent income values are estimated monthly. The valuation starts
+        with the first month for which all three components can be calculated.
       </p>
 
       <h3>Data sources</h3>
       <ul>
-        <li>FRED — all macro and price series</li>
+        <li>The U.S. Census Bureau and HUD provide the
+          {" "}<a href="https://fred.stlouisfed.org/series/MSPUS">national median sale price of new houses sold (MSPUS)</a>
+          {" "}via FRED, in nominal USD per home. The quarterly series is not seasonally adjusted.</li>
         <li>NBER — recession dates (overlay only)</li>
       </ul>
 
-      <h3>Validation gate</h3>
+      <h3>Benchmark coverage</h3>
       <p>
-        CI requires the composite to reproduce four reference readings: early
-        2024, the 2006 peak, the 2012 trough and the 1983 affordability trough,
-        each within 2pp on overvaluation and 2&ndash;3pp on percentile rank.
+        The benchmark starts with the first month that has all required inputs.
+        Seasonality and the mix of homes sold can move the median. The historical
+        reference checkpoints were calibrated to this new-home price series.
       </p>
     </div>
   );

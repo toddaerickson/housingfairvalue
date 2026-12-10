@@ -7,9 +7,9 @@ const usd0 = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
-function fmtPct(v: number): string {
+function fmtScore(v: number): string {
   const sign = v >= 0 ? "+" : "";
-  return `${sign}${v.toFixed(1)}%`;
+  return `${sign}${v.toFixed(1)} pts`;
 }
 
 function toneFor(pct: number): "high" | "low" | "neutral" {
@@ -43,7 +43,7 @@ function RegimeCard({ r }: { r: RegimeRow }) {
       <h3>{r.name}</h3>
       <div className="regime-date">{fmtDate(r.obs_date)}</div>
       <div className={`regime-headline ${tone}`}>
-        {fmtPct(r.overvaluation_pct)}
+        {fmtScore(r.overvaluation_pct)}
         <span className="regime-rank"> · p{Math.round(r.percentile_rank)}</span>
       </div>
       <dl className="regime-stats">
@@ -77,16 +77,19 @@ export default function RegimeCards() {
   if (isLoading) return <div className="chart-card muted">Loading regime comparison…</div>;
   if (isError || !data) return <div className="chart-card muted">Regime data unavailable.</div>;
 
+  const covered = data.regimes.filter((regime) => !regime.missing);
+  if (covered.length === 0) return null;
+
   return (
     <div className="chart-card">
       <h2>How does today compare to past regimes?</h2>
       <p className="muted">
-        Snapshots of the composite signal at the four most-cited inflection
-        points. The headline number is overvaluation %; the suffix is the
-        percentile rank against the 1983–present distribution.
+        Snapshots of the housing valuation score at the four most-cited inflection
+        points covered by the selected price series. The suffix is the percentile
+        rank against the available valuation history.
       </p>
       <div className="regime-grid">
-        {data.regimes.map((r) => (
+        {covered.map((r) => (
           <RegimeCard key={r.name} r={r} />
         ))}
       </div>
