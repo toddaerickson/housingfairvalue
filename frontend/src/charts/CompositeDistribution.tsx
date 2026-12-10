@@ -56,9 +56,9 @@ function buildHistogram(values: number[], current: number): { bins: Bin[]; perce
   return { bins, percentiles };
 }
 
-function fmtPct(v: number): string {
+function fmtScore(v: number): string {
   const sign = v >= 0 ? "+" : "";
-  return `${sign}${v.toFixed(1)}%`;
+  return `${sign}${v.toFixed(1)} pts`;
 }
 
 export default function CompositeDistribution() {
@@ -83,9 +83,9 @@ export default function CompositeDistribution() {
 
   return (
     <div className="chart-card">
-      <h2>Distribution of monthly composite readings ({n.toLocaleString()} months since 1983)</h2>
+      <h2>Distribution of housing valuation scores ({n.toLocaleString()} available months)</h2>
       <p className="muted">
-        Each bar is the count of months whose overvaluation reading fell in that
+        Each bar is the count of months whose housing valuation score fell in that
         range. The orange marker is today&apos;s reading; dashed lines mark the
         50th / 90th / 95th / 97th / 99th percentiles.
       </p>
@@ -96,7 +96,7 @@ export default function CompositeDistribution() {
             dataKey="mid"
             type="number"
             domain={[bins[0].x0, bins[bins.length - 1].x1]}
-            tickFormatter={(v: number) => `${Math.round(v)}%`}
+            tickFormatter={(v: number) => `${Math.round(v)}`}
             allowDecimals={false}
           />
           <YAxis
@@ -109,7 +109,7 @@ export default function CompositeDistribution() {
             formatter={(v: number) => [`${v} months`, "count"]}
             labelFormatter={(_label: unknown, payload: ReadonlyArray<{ payload?: Bin }>) => {
               const b = payload?.[0]?.payload;
-              return b ? `${fmtPct(b.x0)} to ${fmtPct(b.x1)}` : "";
+              return b ? `${fmtScore(b.x0)} to ${fmtScore(b.x1)}` : "";
             }}
           />
           <ReferenceLine x={0} stroke="#444" strokeWidth={1} />
@@ -132,7 +132,7 @@ export default function CompositeDistribution() {
             stroke="#e07a3c"
             strokeWidth={2}
             label={{
-              value: `today: ${fmtPct(current)}`,
+              value: `today: ${fmtScore(current)}`,
               position: "top",
               fontSize: 11,
               fill: "#e07a3c",

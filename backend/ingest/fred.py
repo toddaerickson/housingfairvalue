@@ -20,7 +20,7 @@ import argparse
 import logging
 import os
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pandas as pd
 from fredapi import Fred
@@ -29,8 +29,10 @@ from sqlalchemy import Connection, create_engine, text
 log = logging.getLogger(__name__)
 
 
+PRICE_SERIES = "MSPUS"
+
 SERIES = {
-    "MSPUS":                "Q",
+    PRICE_SERIES:          "Q",
     "MEHOINUSA646N":        "A",
     "MORTGAGE30US":         "W",
     "CUSR0000SEHC":         "M",
@@ -46,7 +48,7 @@ INCOME_SPLICE_DATE = pd.Timestamp("1984-01-01")
 
 # Range validation bounds per series (min, max)
 VALIDATION_BOUNDS: dict[str, tuple[float, float]] = {
-    "MSPUS":                (10_000, 2_000_000),
+    PRICE_SERIES:          (10_000, 2_000_000),
     "MEHOINUSA646N":        (1_000, 500_000),
     "MORTGAGE30US":         (0.1, 30.0),
     "CUSR0000SEHC":         (0.01, 1_000),
@@ -172,14 +174,36 @@ def nowcast_income(
     return pd.concat([median_income_m.loc[:anchor], estimate]).sort_index()
 
 
-def build_monthly_fact(raw: dict[str, pd.Series]) -> pd.DataFrame:
+def stitch_nominal_income(
+    median_income_m: pd.Series, real_dpi_m: pd.Series, cpi_m: pd.Series,
+) -> pd.Series:
+    """Candidate early-income proxy using nominal per-capita growth."""
+    published = median_income_m.dropna()
+    if published.empty:
+        raise ValueError("published income is required for the nominal income splice")
+    anchor = published.index.min()
+    nominal_proxy = real_dpi_m * cpi_m.reindex(real_dpi_m.index)
+    anchor_value = nominal_proxy.get(anchor)
+    if anchor_value is None or pd.isna(anchor_value) or anchor_value <= 0:
+        raise ValueError(f"nominal income splice requires real DPI and CPI at {anchor.date()}")
+    return stitch_income(median_income_m, nominal_proxy)
+
+
+def build_monthly_fact(
+    raw: dict[str, pd.Series], *, nominal_income_splice: bool = False,
+) -> pd.DataFrame:
     monthly = {sid: to_monthly(s, SERIES[sid]) for sid, s in raw.items()}
 
-    income_spliced = stitch_income(monthly["MEHOINUSA646N"], monthly["A229RX0"])
+    if nominal_income_splice:
+        income_spliced = stitch_nominal_income(
+            monthly["MEHOINUSA646N"], monthly["A229RX0"], monthly["CPIAUCSL"],
+        )
+    else:
+        income_spliced = stitch_income(monthly["MEHOINUSA646N"], monthly["A229RX0"])
     income_spliced = nowcast_income(income_spliced, monthly["A229RX0"], monthly["CPIAUCSL"])
 
     df = pd.DataFrame({
-        "median_price":         monthly["MSPUS"],
+        "median_price":         monthly[PRICE_SERIES],
         "median_income":        income_spliced,
         "mortgage_rate_30y":    monthly["MORTGAGE30US"],
         "oer_index":            monthly["CUSR0000SEHC"],
@@ -306,23 +330,66 @@ def materialize_composite(conn: Connection) -> int:
     return len(rows)
 
 
-def run(write: bool = True) -> tuple[pd.DataFrame, int, int, int]:
+def run(
+    write: bool = True, *, nominal_income_splice: bool = False,
+) -> tuple[pd.DataFrame, int, int, int]:
     """Fetch the full FRED history and optionally write to DB.
 
     Returns (monthly_df, rows_obs, rows_fact, rows_composite).
     """
-    cfg = Config.from_env()
-    fred = Fred(api_key=cfg.fred_api_key)
+    started_at = datetime.now(UTC)
+    if nominal_income_splice and write:
+        raise ValueError("the nominal income splice is available for dry-run comparisons")
+    if write:
+        cfg = Config.from_env()
+        key = cfg.fred_api_key
+    else:
+        key = os.environ.get("FRED_API_KEY")
+        if not key:
+            raise SystemExit("FRED_API_KEY not set")
+    fred = Fred(api_key=key)
     raw = {sid: fetch_series(fred, sid, START_DATE) for sid in SERIES}
-    monthly = build_monthly_fact(raw)
+    empty = [sid for sid, series in raw.items() if series.empty]
+    if empty:
+        raise ValueError(f"required FRED series are empty: {', '.join(empty)}")
+    monthly = build_monthly_fact(raw, nominal_income_splice=nominal_income_splice)
 
     rows_obs = rows_fact = rows_composite = 0
     if write:
         eng = create_engine(cfg.database_url)
         with eng.begin() as conn:
+            # Serialize full rebuilds so their snapshots and status commit together.
+            conn.execute(text("SELECT pg_advisory_xact_lock(49317321)"))
             rows_obs = write_observations(conn, raw)
+            for series_id, series in raw.items():
+                conn.execute(text("""
+                    DELETE FROM observation
+                    WHERE series_id = :series_id AND obs_date >= :start
+                      AND NOT (obs_date = ANY(:dates))
+                """), {
+                    "series_id": series_id,
+                    "start": START_DATE,
+                    "dates": list(series.index.date),
+                })
             rows_fact = write_monthly_fact(conn, monthly)
+            conn.execute(
+                text("DELETE FROM monthly_fact WHERE NOT (obs_date = ANY(:dates))"),
+                {"dates": [ts.date() for ts in monthly.dropna(how="all").index]},
+            )
+            conn.execute(text("DELETE FROM composite_history"))
             rows_composite = materialize_composite(conn)
+            if not rows_composite:
+                raise ValueError("ingest produced no complete valuation months")
+            conn.execute(text("""
+                INSERT INTO ingest_run
+                    (started_at, finished_at, since_date, rows_obs, rows_fact, status)
+                VALUES (:started_at, clock_timestamp(), :since_date, :rows_obs, :rows_fact, 'ok')
+            """), {
+                "started_at": started_at,
+                "since_date": START_DATE,
+                "rows_obs": rows_obs,
+                "rows_fact": rows_fact,
+            })
         log.info(
             "wrote %d obs, %d fact, %d composite rows (%s..%s)",
             rows_obs, rows_fact, rows_composite,
@@ -336,10 +403,23 @@ def main() -> None:
     p.add_argument("--backfill", action="store_true",
                    help="accepted for old scripts; every run fetches the full history")
     p.add_argument("--dry-run", action="store_true", help="don't write to DB")
+    p.add_argument("--nominal-income-splice", action="store_true",
+                   help="compare the candidate pre-1984 nominal proxy in a dry run")
     args = p.parse_args()
+    if args.nominal_income_splice and not args.dry_run:
+        p.error("--nominal-income-splice requires --dry-run")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run(write=not args.dry_run)
+    monthly, *_ = run(write=not args.dry_run, nominal_income_splice=args.nominal_income_splice)
+    if args.dry_run:
+        from backend.calc.composite import compute_composite
+
+        comp = compute_composite(monthly)
+        log.info("dry run: %d input rows, %d complete valuation months", len(monthly), len(comp))
+        if not comp.empty:
+            latest = comp.iloc[-1]
+            log.info("latest valuation %s: score %.2f, percentile %.2f",
+                     comp.index[-1].date(), latest["overvaluation_pct"], latest["percentile_rank"])
 
 
 if __name__ == "__main__":

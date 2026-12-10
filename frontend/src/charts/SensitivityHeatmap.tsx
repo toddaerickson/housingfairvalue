@@ -32,11 +32,11 @@ export default function SensitivityHeatmap({ params }: Props = {}) {
 
   return (
     <div className="chart-card">
-      <h2>Implied fair-value price (% deviation from current)</h2>
+      <h2>Affordable home price</h2>
       <p className="muted">
-        Rows: qualifying DTI. Cols: 30-yr mortgage rate. Cell value: implied
-        median price as % deviation from current ${data.current.median_price.toLocaleString()}.
-        Numeric values — not just color — convey magnitude.
+        Rows show housing payments as a share of gross income, including the {data.affordability_payment_pct}% target when it is in range. Columns show mortgage rates.
+        Each cell shows the affordable price in USD and its difference from the observed
+        median new-home sale price of ${data.current.median_price.toLocaleString()}.
       </p>
 
       <div className="heatmap-legend" aria-hidden="true">
@@ -48,11 +48,11 @@ export default function SensitivityHeatmap({ params }: Props = {}) {
       <div className="heatmap-scroll">
         <table className="heatmap-table">
           <caption className="sr-only">
-            Implied fair-value price as percent deviation from current, indexed by mortgage rate (columns) and qualifying DTI (rows).
+            Affordable price in dollars and percentage difference, by mortgage rate and housing payment ratio.
           </caption>
           <thead>
             <tr>
-              <th scope="col" aria-label="DTI"></th>
+              <th scope="col" aria-label="Housing payment ratio"></th>
               {rates.map((r) => (
                 <th key={r} scope="col">{r.toFixed(2)}%</th>
               ))}
@@ -69,13 +69,14 @@ export default function SensitivityHeatmap({ params }: Props = {}) {
                   return (
                     <td
                       key={r}
-                      title={`Rate ${r}%, DTI ${d}% → ${cell.pct_deviation_from_current.toFixed(1)}%`}
+                      tabIndex={0}
                       style={{
                         background: colorFor(cell.pct_deviation_from_current),
                         color: useLight ? "#fff" : "#111",
                       }}
                     >
-                      {cell.pct_deviation_from_current.toFixed(0)}
+                      <div>${Math.round(cell.implied_price).toLocaleString()}</div>
+                      <div>{cell.pct_deviation_from_current.toFixed(1)}%</div>
                     </td>
                   );
                 })}

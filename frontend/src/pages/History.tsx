@@ -1,17 +1,13 @@
-import KpiStrip from "../components/KpiStrip";
-import RegimeCards from "../components/RegimeCards";
-import CompositeHistory from "../charts/CompositeHistory";
-import CompositeDistribution from "../charts/CompositeDistribution";
-import LensDecomposition from "../charts/LensDecomposition";
+import HousingAffordability from "../charts/HousingAffordability";
+import ValuationBridge from "../charts/ValuationBridge";
+import RawHistoryCharts from "../charts/RawHistoryCharts";
 
 export default function History() {
   return (
     <div>
-      <KpiStrip />
-      <CompositeHistory />
-      <LensDecomposition />
-      <CompositeDistribution />
-      <RegimeCards />
+      <HousingAffordability />
+      <ValuationBridge metric="affordability" />
+      <RawHistoryCharts />
     </div>
   );
 }

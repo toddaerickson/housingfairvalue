@@ -24,7 +24,8 @@ export default function KpiStrip() {
 
   return (
     <div className="kpi-strip">
-      {tile("Overvaluation", `${data.overvaluation_pct.toFixed(1)}%`, ovTone)}
+      {tile("Housing valuation score", `${data.overvaluation_pct.toFixed(1)} pts`, ovTone)}
+      {tile("Valuation month", data.obs_date.slice(0, 7))}
       {tile("Percentile rank", `${data.percentile_rank.toFixed(0)}`, rankTone)}
       {tile("Price / income", data.price_to_income.toFixed(1))}
       {tile("Price / rent", data.price_to_rent.toFixed(1))}

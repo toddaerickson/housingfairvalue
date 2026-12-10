@@ -46,7 +46,6 @@ def _record_ingest_run(
     since_date: date,
     rows_obs: int,
     rows_fact: int,
-    rows_composite: int,
     status: str,
     error_detail: str | None = None,
 ) -> None:
@@ -112,12 +111,11 @@ def main() -> None:
             date_range_end=str(monthly.index.max()) if not monthly.empty else None,
         )
 
-        _record_ingest_run(since, rows_obs, rows_fact, rows_composite, status)
         _ping_healthcheck(success=True)
 
     except Exception as exc:
         log.error("pipeline.failed", error=str(exc), exc_info=True)
-        _record_ingest_run(since, 0, 0, 0, "error", str(exc))
+        _record_ingest_run(since, 0, 0, "error", str(exc))
         _ping_healthcheck(success=False)
         sys.exit(1)
 

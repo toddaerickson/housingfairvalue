@@ -37,17 +37,16 @@ export default function YearsToFvGrid() {
 
   return (
     <div className="chart-card">
-      <h2>How long until fair value, under different scenarios?</h2>
+      <h2>When do homes become affordable?</h2>
       <p className="muted">
-        Years until the composite drifts within ±5% of fair value. Rows: nominal
-        price growth per year. Columns: nominal income growth per year. Faster
-        income growth + slower price growth = quicker normalization. &mdash;
-        means the path doesn&apos;t reach fair value within 30 years.
+        First year that housing payments are at or below 33% of gross income, holding the observed
+        mortgage rate fixed. Year 0 means the current price already meets the target.
+        A dash means the scenario does not meet the target within 30 years.
       </p>
       <div className="ytfv-scroll">
         <table className="ytfv-table">
           <caption className="sr-only">
-            Years to fair value indexed by nominal price growth (rows) and nominal income growth (columns).
+            Years to affordability indexed by nominal price growth (rows) and nominal income growth (columns).
           </caption>
           <thead>
             <tr>
@@ -77,8 +76,8 @@ export default function YearsToFvGrid() {
                       style={{ background: bgFor(years), color: years === null ? "#444" : "#fff" }}
                       title={
                         years === null
-                          ? `Price ${pctLabel(p)}/yr, income ${pctLabel(c)}/yr → does not reach FV in 30 years`
-                          : `Price ${pctLabel(p)}/yr, income ${pctLabel(c)}/yr → ${years} years to FV`
+                          ? `Price ${pctLabel(p)}/yr, income ${pctLabel(c)}/yr → does not reach the target in 30 years`
+                          : `Price ${pctLabel(p)}/yr, income ${pctLabel(c)}/yr → ${years} years to affordability`
                       }
                     >
                       {fmt(years)}
@@ -91,7 +90,7 @@ export default function YearsToFvGrid() {
         </table>
       </div>
       <p className="muted ytfv-base">
-        Starting overvaluation: <strong>{data.base_overvaluation_pct.toFixed(1)}%</strong>.
+        Starting price adjustment needed: <strong>{data.base_price_change_pct.toFixed(1)}%</strong>.
       </p>
     </div>
   );

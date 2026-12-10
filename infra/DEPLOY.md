@@ -131,3 +131,44 @@ All data comes from FRED — there is no user-generated data to lose.
 | `ALLOWED_ORIGINS` | Fly.io (`fly.toml`) | Vercel URL(s), comma-separated |
 | `VITE_API_BASE` | Vercel | Fly.io app URL |
 | `HEALTHCHECK_PING_URL` | GitHub Actions | Healthchecks.io ping URL (optional) |
+
+## Scenario and historical data release checks
+
+Apply `003_new_home_price_metadata.sql` to existing databases. It changes only
+the description of the active MSPUS series. The forecast uses the original
+`median_price` column. Migration 004 can remain in place on databases that
+have it. The ingestion service requires the `ingest_run` table from migration
+002 so it can commit refresh status alongside the input and composite data.
+
+`/health/data` retains `last_run`, `hours_since_run`, and `latest_data`.
+`latest_input_month` identifies the newest resampled input bucket, which may be
+partial. `latest_valuation_month` identifies the last month with all four
+composite inputs. The usual ingest alert tracks the time since the last
+successful refresh independently of upstream release cadence.
+
+Compare the candidate nominal pre-1984 income splice in a shell with
+`FRED_API_KEY` set. Both commands fetch and score without writing to a database.
+
+```sh
+python -m backend.ingest.fred --dry-run
+python -m backend.ingest.fred --dry-run --nominal-income-splice
+```
+
+The candidate adjusts real per-capita income by CPI before matching the first
+published household-income month. Review its early-year levels against
+independent nominal household income evidence and record all four historical
+checkpoint differences before promoting it. Keep the previous fixture and
+materialized snapshot for comparison and rollback.
+
+In the December 2026 comparison, the candidate was closer to Census CPS ASEC
+[Table H-5](https://www2.census.gov/programs-surveys/cps/tables/time-series/historical-income-households/h05.xlsx)
+in each year from 1980 through 1983. The January 1983 calibrated score moved
+from −17.11% to −11.58%, outside the established −16% ±2 percentage point gate.
+The dry-run candidate therefore leaves the published methodology and
+reference values unchanged.
+
+For the phased affordability dashboard release, deploy the merged API to Fly
+first. The Vercel production ignore command preserves the current dashboard
+until the API exposes the required affordability, observations, bridge, and
+simulation contracts. After verifying the API, redeploy the merged Vercel
+commit. Pull request previews are unaffected by this compatibility check.

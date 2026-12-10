@@ -46,21 +46,25 @@ export type HeatmapCell = {
 export type TornadoBar = {
   input: string;
   delta: number;
-  z_up: number;
-  z_dn: number;
+  shock_size?: number;
+  shock_unit?: "percent" | "percentage_points";
+  down_delta?: number;
+  price_change_up_pct: number;
+  price_change_down_pct: number;
   abs_effect: number;
 };
 
 export type TornadoResponse = {
-  base_z: number;
+  base_price_change_pct: number;
   bars: TornadoBar[];
 };
 
 export type BreakpointsResponse = {
-  current_z: number;
+  affordability_payment_pct: number;
+  affordable_price: number;
   rate_to_neutralize_pct: number | null;
   income_to_neutralize_usd: number | null;
-  price_decline_to_neutralize_pct: number | null;
+  price_change_pct: number;
 };
 
 export type YearsToFvCell = {
@@ -70,12 +74,23 @@ export type YearsToFvCell = {
 };
 
 export type YearsToFvResponse = {
-  base_overvaluation_pct: number;
+  base_price_change_pct: number;
   grid: YearsToFvCell[];
 };
 
+export type SimulationSettings = {
+  seed: number;
+  price_growth: number;
+  income_growth: number;
+  long_run_rate: number;
+  sigma_price: number;
+  sigma_rate: number;
+  rho_price_rate: number;
+  horizon_years: number;
+};
+
 export type MonteCarloResponse = {
-  base_overvaluation_pct: number;
+  base_price_change_pct: number;
   n_paths: number;
   horizon_years: number;
   share_reaching_fv: number;
@@ -97,6 +112,7 @@ export type HeatmapParams = {
 };
 
 export type HeatmapResponse = {
+  affordability_payment_pct: number;
   current: { rate_pct: number; median_price: number };
   cells: HeatmapCell[];
 };
@@ -111,13 +127,47 @@ export type FairValueRequest = {
   solve_for: FairValueSolveFor | null;
 };
 
+export type HousingAffordability = {
+  target_pct: number;
+  down_payment_pct: number;
+  property_tax_pct: number;
+  insurance_pct: number;
+  data: {
+    obs_date: string;
+    median_price: number;
+    affordable_price: number;
+    affordable_price_30_pct: number;
+    affordable_price_40_pct: number;
+    mortgage_rate_30y: number;
+    monthly_payment: number;
+    target_monthly_payment: number;
+    payment_share_pct: number;
+    price_change_pct: number;
+  }[];
+};
+
+export type ValuationBridge = {
+  start_date: string;
+  end_date: string;
+  start_score: number;
+  end_score: number;
+  inputs: { name: string; start: number; end: number; contribution: number }[];
+};
+
+export type RawObservation = { obs_date: string; value: number };
+
 export type FairValueResponse = {
   rate: number;
   price_growth: number;
-  years: number;
+  years: number | null;
+  readout_year: number;
+  no_equilibrium_reason: "same_growth" | "moving_away" | "beyond_horizon" | null;
+  affordability_payment_pct: number;
+  projection: { year: number; home_price: number; affordable_price: number }[];
   income_growth: number;
   implied_pti: number;
-  composite_z_at_y: number;
+  price_change_pct: number;
+  future_affordable_price: number;
   future_price: number;
   future_income: number;
 };
@@ -141,8 +191,11 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!r.ok) {
-    const detail = await r.json().catch(() => ({ detail: r.statusText }));
-    throw new Error(detail.detail ?? `${path}: ${r.status}`);
+    const { detail } = await r.json().catch(() => ({ detail: r.statusText }));
+    const message = Array.isArray(detail)
+      ? detail.map((issue) => `${String(issue.loc?.at(-1) ?? "Input").replaceAll("_", " ")}: ${issue.msg}`).join(". ")
+      : detail;
+    throw new Error(message || `Scenario request failed (${r.status})`);
   }
   return r.json();
 }
@@ -154,6 +207,10 @@ function qs(params: Record<string, number | string | undefined>): string {
 }
 
 export const api = {
+  affordability: () => get<HousingAffordability>("/history/affordability"),
+  bridge: (start: string, end: string, metric: "valuation" | "affordability") =>
+    get<ValuationBridge>(`/history/bridge${qs({ start, end, metric })}`),
+  observations: () => get<{ series: Record<string, RawObservation[]> }>("/history/observations"),
   composite: () => get<{ data: CompositePoint[] }>("/history/composite"),
   kpi: () => get<Kpi>("/history/kpi"),
   regimes: () => get<{ regimes: RegimeRow[] }>("/history/regimes"),
@@ -161,6 +218,6 @@ export const api = {
   tornado: () => get<TornadoResponse>("/sensitivity/tornado"),
   breakpoints: () => get<BreakpointsResponse>("/sensitivity/breakpoints"),
   yearsToFv: () => get<YearsToFvResponse>("/sensitivity/years-to-fv"),
-  monteCarlo: () => post<MonteCarloResponse>("/sensitivity/montecarlo"),
+  monteCarlo: (settings: SimulationSettings) => post<MonteCarloResponse>(`/sensitivity/montecarlo${qs(settings)}`),
   fairValue: (body: FairValueRequest) => postJson<FairValueResponse>("/sensitivity/fair-value", body),
 };

@@ -94,7 +94,7 @@ export default function SensitivityInputs({ state, onChange, onReset }: Props) {
       </fieldset>
 
       <fieldset className="input-grid">
-        <legend>Qualifying DTI range</legend>
+        <legend>Housing payment ratio range</legend>
         <Slider
           id="dti-min"
           label="Min"

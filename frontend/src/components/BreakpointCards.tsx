@@ -15,33 +15,31 @@ type CardSpec = {
 
 const CARDS: CardSpec[] = [
   {
-    label: "Mortgage rate that neutralizes the signal",
+    label: "Mortgage rate needed",
     format: (b) =>
       b.rate_to_neutralize_pct === null
         ? null
         : `${b.rate_to_neutralize_pct.toFixed(2)}%`,
     tagline: () =>
-      "30-yr rate that, holding price and income constant, brings the composite to ~0σ.",
+      "Holds the observed home price and household income fixed.",
   },
   {
-    label: "Income that neutralizes the signal",
+    label: "Annual household income needed",
     format: (b) =>
       b.income_to_neutralize_usd === null
         ? null
         : usd0.format(b.income_to_neutralize_usd),
     tagline: () =>
-      "Median household income that, holding price and rate constant, fair-values the market.",
+      "Holds the observed home price and mortgage rate fixed.",
   },
   {
-    label: "Price decline that neutralizes the signal",
-    format: (b) =>
-      b.price_decline_to_neutralize_pct === null
-        ? null
-        : `${b.price_decline_to_neutralize_pct >= 0 ? "−" : "+"}${Math.abs(
-            b.price_decline_to_neutralize_pct,
-          ).toFixed(1)}%`,
-    tagline: () =>
-      "Drop in median price needed at today's rates and incomes to neutralize the signal.",
+    label: "Home price adjustment needed",
+    format: (b) => {
+      const change = b.price_change_pct;
+      if (Math.abs(change) < 0.05) return "No change";
+      return `${change < 0 ? "Decrease" : "Increase"} ${Math.abs(change).toFixed(1)}%`;
+    },
+    tagline: (b) => `${usd0.format(b.affordable_price)} at the observed mortgage rate and income.`,
   },
 ];
 
@@ -56,13 +54,9 @@ export default function BreakpointCards() {
 
   return (
     <div className="chart-card">
-      <h2>What would it take to neutralize the signal?</h2>
+      <h2>What would meet the {data.affordability_payment_pct}% payment target?</h2>
       <p className="muted">
-        Each card answers a one-variable question: how far does this input have
-        to move, with everything else held at today&apos;s values, for the
-        composite to land back at fair value? Found by binary search on the
-        backend; <code>null</code> means no neutralizing value exists inside
-        the search range.
+        Each card changes one input and holds the others at their observed values.
       </p>
       <div className="breakpoint-grid">
         {CARDS.map((c) => {

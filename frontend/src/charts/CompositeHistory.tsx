@@ -48,14 +48,20 @@ export default function CompositeHistory() {
 
   return (
     <div className="chart-card">
-      <h2>Composite overvaluation, 1980 → present</h2>
+      <h2>Housing valuation score history</h2>
+      {series.length > 0 && (
+        <p className="muted">
+          {series[0].obs_date.slice(0, 7)} through {series[series.length - 1].obs_date.slice(0, 7)}
+          {" · "}Based on the available national median new-home sale prices.
+        </p>
+      )}
       <ResponsiveContainer width="100%" height={420}>
         <ComposedChart data={series} margin={{ left: 10, right: 20, top: 10, bottom: 10 }}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="obs_date" minTickGap={50} />
-          <YAxis tickFormatter={(v: number) => `${v}%`} />
+          <YAxis tickFormatter={(v: number) => `${v}`} />
           <Tooltip
-            formatter={(v: number) => `${v.toFixed(1)}%`}
+            formatter={(v: number) => `${v.toFixed(1)} pts`}
             labelFormatter={(l) => l as string}
           />
           <ReferenceLine y={0} stroke="#888" />
@@ -73,6 +79,7 @@ export default function CompositeHistory() {
             );
           })}
           <Area
+            name="Housing valuation score"
             dataKey="overvaluation_pct"
             stroke="#2c3e50"
             strokeWidth={1.5}

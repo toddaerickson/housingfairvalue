@@ -80,7 +80,7 @@ def compute_lenses(monthly: pd.DataFrame) -> pd.DataFrame:
 
     aff = dti(df["median_price"], df["mortgage_rate_30y"], df["median_income"])
     pi = price_to_income(df["median_price"], df["median_income"])
-    pr = price_to_rent(df["median_price"], df["oer_index"])
+    pr = price_to_rent(df["median_price"], monthly["oer_index"].dropna())
 
     return pd.DataFrame({
         "affordability": aff,
