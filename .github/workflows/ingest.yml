@@ -42,3 +42,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ingest.yml/enable"
+
+  # Opens an issue when a scheduled run fails; the next success closes it.
+  alert:
+    needs: [ingest]
+    if: always()
+    permissions:
+      issues: write
+    uses: toddaerickson/workflows/.github/workflows/failure-alert.yml@v1
+    with:
+      outcome: ${{ needs.ingest.result }}
+      label: ingest-failure
+      title: Weekly FRED ingest is failing
+      what_failed: the housing fair value data was not refreshed
